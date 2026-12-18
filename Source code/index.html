@@ -1,0 +1,255 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><script>if(location.protocol==='file:')location.replace('http://127.0.0.1:8766/');</script><meta name="viewport" content="width=device-width,initial-scale=1"><title>客户开发工作台</title><link rel="icon" href="data:,"><style>
+:root{
+  --paper:#ffffff; --paper-2:#f3f5f7;
+  --ink:#20242a; --ink-2:#5a626c; --ink-3:#8b929c;
+  --rule:#e3e6ea; --signal:#4a5561; --signal-soft:#edf0f3;
+  --margin:clamp(24px,3vw,48px); --rail:150px; --row:44px; --toolbar-h:36px;
+  --font-sans:"Noto Sans SC","PingFang SC","Microsoft YaHei UI","Segoe UI",sans-serif;
+  --dur:180ms; --ease:cubic-bezier(.16,1,.3,1);
+}
+*{box-sizing:border-box}
+html{scrollbar-gutter:stable;overflow-anchor:none;scroll-behavior:auto}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--font-sans);font-size:13px;line-height:1.6;-webkit-font-smoothing:antialiased}
+button,input{font-family:inherit}
+button{cursor:pointer}
+a{color:var(--ink);text-decoration:none;border-bottom:1px solid var(--ink-3)}
+a:hover{border-bottom-color:var(--ink)}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+::selection{background:var(--signal-soft);color:var(--ink)}
+b,strong{font-weight:600}
+.num{font-variant-numeric:tabular-nums}
+.small,.meta{font-size:12px;color:var(--ink-3)}
+
+/* frame */
+.frame{max-width:none;margin:0 auto;padding:0 var(--margin)}
+.top{height:56px;display:flex;align-items:center;justify-content:space-between;gap:24px;border-bottom:1px solid var(--rule)}
+.mark{font-size:13px;letter-spacing:.16em;color:var(--ink);white-space:nowrap}
+.mark span{font-size:11px;letter-spacing:.12em;color:var(--ink-3);margin-left:12px}
+.top-meta{display:flex;align-items:center;gap:24px;font-size:12px;color:var(--ink-3);min-width:0}
+.top-meta .small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:38ch}
+.text-btn{background:none;border:0;border-bottom:1px solid transparent;color:var(--ink);font-size:12px;padding:4px 0;white-space:nowrap;transition:border-color var(--dur) var(--ease)}
+.text-btn:hover:not(:disabled){border-bottom-color:var(--ink)}
+.text-btn:disabled{color:var(--ink-3);border:0;cursor:default}
+.shell{display:grid;grid-template-columns:var(--rail) minmax(0,1fr);gap:32px;padding:20px 0 0}
+.rail{position:sticky;top:20px;align-self:start}
+.nav-list{display:flex;flex-direction:column;gap:0}
+.nav-item{display:block;width:100%;text-align:left;background:none;border:0;border-left:2px solid transparent;color:var(--ink-3);font-size:14px;padding:8px 0 8px 12px;transition:color var(--dur) var(--ease)}
+.nav-item:hover{color:var(--ink)}
+.nav-item.active{color:var(--ink);border-left-color:var(--ink);font-weight:600}
+.main{min-width:0;padding-bottom:32px}
+
+/* chips & tools */
+.chips{display:flex;flex-wrap:wrap;gap:20px;margin:0 0 12px;padding:0}
+.chip{background:none;border:0;border-bottom:1px solid transparent;color:var(--ink-3);font-size:13px;padding:0 0 6px;touch-action:manipulation;transition:color var(--dur) var(--ease),border-color var(--dur) var(--ease)}
+.chip:hover{color:var(--ink)}
+.chip.active{color:var(--ink);border-bottom-color:var(--ink);font-weight:600}
+.count{font-size:12px;color:var(--ink-3);letter-spacing:.04em}
+
+/* panels & heads (legacy structure, restyled compact) */
+.panel{background:none;border:0;border-radius:0;box-shadow:none;overflow:visible;margin:0}
+.model-switch{padding:0;border:0}
+.head{display:flex;align-items:center;justify-content:space-between;gap:16px;height:var(--toolbar-h);padding:0;border-bottom:1px solid var(--rule);margin:0;position:sticky;top:0;background:var(--paper);z-index:5}
+.head h2{margin:0;font-size:15px;font-weight:600}
+.head .sub,.sub{font-size:12px;color:var(--ink-3)}
+.head button,.sub button{background:none;border:0;border-bottom:1px solid transparent;color:var(--ink);font-size:12px;padding:2px 0;margin-left:8px}
+.head button:hover,.sub button:hover{border-bottom-color:var(--ink)}
+.filters{display:flex;gap:24px;padding:0 0 10px;border-bottom:1px solid var(--rule)}
+.filters input,.filters select{background:none;border:0;border-bottom:1px solid var(--rule);color:var(--ink);font-size:13px;padding:6px 0}
+
+/* table */
+.table-wrap{overflow:visible}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th{font-size:12px;font-weight:400;letter-spacing:.06em;color:var(--ink-3);text-align:left;padding:0 12px 8px 0;border-bottom:1px solid var(--rule);position:sticky;top:var(--toolbar-h);background:var(--paper);z-index:3}
+td{height:var(--row);padding:0 12px 0 0;border-bottom:1px solid var(--rule);font-size:13px;vertical-align:middle}
+.table{width:100%;min-width:740px}
+.table th:nth-child(1){width:34px}
+.table th:nth-child(2){width:27%}
+.table th:nth-child(3){width:12%}
+.table th:nth-child(5){width:16%}
+.table th:nth-child(6){width:9%}
+.table th:last-child,.table td:last-child{text-align:right;padding-right:12px}
+.table th,.table td{overflow-wrap:anywhere}
+.table th.row-number,.table td.row-number{color:var(--ink-3);font-size:12px;text-align:left}
+.table tbody tr{cursor:pointer;transition:background var(--dur) var(--ease)}
+.table tbody tr:hover td{background:var(--paper-2)}
+.table tr.selected-row td,.table tr.selected-row:hover td{background:#c4daf5}
+.table tr.send-blocked td,.table tr.send-blocked:hover td{background:#e5e7eb;color:#535c67}
+.table tr.send-blocked.selected-row td{background:#b8cbe2;color:#303c4b}
+.send-blocked a,.send-blocked button{color:var(--ink-3)}
+.name{font-size:13px;font-weight:600}
+.cycle-count{font-weight:600;display:flex;align-items:center}
+.copy-email{background:none;border:0;color:var(--ink-3);font-size:12px;padding:2px 4px;margin-left:4px}
+.copy-email:hover{color:var(--ink);border-bottom:1px solid var(--ink)}
+.empty{padding:40px 0;font-size:13px;color:var(--ink-3);border-bottom:1px solid var(--rule)}
+.model-group-title{padding:12px 0;font-size:14px;font-weight:600;display:flex;justify-content:space-between;border-bottom:1px solid var(--rule)}
+.model-group-title span{font-size:12px;color:var(--ink-3)}
+
+/* inline edit */
+.edit-input{min-width:0!important;width:100%;background:none;border:0;color:var(--ink);padding:3px 0;outline:none;font-size:13px;line-height:1.5}
+.edit-input:focus{background:#edf3fa;outline:1px solid #829ab9}
+.edit-input::placeholder{color:var(--ink-3);opacity:.7}
+
+.edit-tip{font-size:12px;color:var(--ink-3);margin-left:12px}
+
+
+/* next-send hint */
+.hint{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;margin-left:6px;border:1px solid var(--ink-3);border-radius:50%;color:var(--ink-3);font-size:10px;font-weight:600;line-height:1;cursor:help;position:relative;vertical-align:middle}
+.hint:hover,.hint:focus{border-color:var(--ink);color:var(--ink);outline:none}
+.hint:hover::after,.hint:focus::after{content:attr(data-hint);position:absolute;left:50%;top:calc(100% + 7px);transform:translateX(-50%);white-space:nowrap;background:var(--ink);color:var(--paper);padding:5px 9px;font-size:12px;font-weight:400;letter-spacing:0;z-index:20}
+
+/* mail list */
+.mail-list{margin:0}
+.mail-collapse{border-bottom:1px solid var(--rule)}
+.mail-collapse summary{list-style:none;cursor:pointer;padding:10px 0;display:flex;justify-content:flex-start;gap:14px;align-items:center}
+.mail-collapse summary .meta{margin-left:auto;white-space:nowrap}
+.mail-collapse summary::-webkit-details-marker{display:none}
+.mail-collapse summary:before{content:"+";font-size:13px;color:var(--ink-3);margin-right:10px}
+.mail-collapse[open] summary:before{content:"−"}
+.mail-collapse summary span:first-of-type{display:flex;flex-direction:column;gap:2px}
+.mail-collapse summary small{font-size:12px;color:var(--ink-3)}
+.mail-collapse summary b{font-weight:600;font-size:14px}
+.mail-body{padding:0 0 24px 24px;color:var(--ink-2);font-size:13px;line-height:1.8}
+.mail-body .meta{color:var(--ink-3)}
+.mail-body p{white-space:pre-wrap;max-width:80ch;margin:8px 0}
+.suggest{margin:12px 0 0;padding:0 0 0 12px;border-left:1px solid var(--rule);font-size:13px;color:var(--ink-2);line-height:1.8;max-width:80ch}
+.queue{padding:16px 0;border-bottom:1px solid var(--rule);font-size:13px;line-height:1.8;color:var(--ink-2)}
+.queue b{color:var(--ink)}
+
+/* responsive */
+@media (max-width:1100px){
+  .shell{grid-template-columns:1fr;gap:16px;padding:16px 0 0}
+  .rail{position:static}
+  .nav-list{flex-direction:row;gap:24px}
+  .nav-item{width:auto;border-left:0;border-bottom:2px solid transparent;padding:6px 0}
+  .nav-item.active{border-bottom-color:var(--ink)}
+  .top-meta .small{max-width:22ch}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+#mailSettingsDialog{width:min(420px,90vw);border:1px solid var(--rule);padding:24px;color:var(--ink);background:var(--paper)}
+#mailSettingsDialog::backdrop{background:#20242a55}
+#mailSettingsForm label{display:grid;gap:4px;margin:10px 0}
+.mail-settings-actions{display:flex;justify-content:flex-end;align-items:center;gap:16px;margin-top:16px}.mail-settings-actions .mail-save{background:var(--ink);color:var(--paper);padding:6px 16px}.mail-settings-actions .mail-save:disabled{opacity:.6}
+#mailSettingsForm input{padding:6px 8px;border:1px solid var(--rule)}
+</style></head><body>
+<div class="frame">
+<header class="top">
+<div class="mark">客户开发工作台<span>/ ARTWAY</span></div>
+<div class="top-meta">
+<span class="num small" id="mailRecordTime" aria-live="polite"></span>
+<span class="small" id="syncTime" hidden></span>
+<button class="text-btn" id="mailConfigButton" onclick="openMailSettings()">邮箱配置</button>
+</div>
+</header>
+<dialog id="mailSettingsDialog">
+<form id="mailSettingsForm" onsubmit="saveMailSettings(event)">
+<b>邮箱配置</b>
+<p>在邮箱服务商开启 IMAP，并填写用于第三方客户端的授权码或应用密码。</p>
+<label>IMAP 服务器<input name="host" placeholder="imap.example.com" required></label>
+<label>TLS 端口<input name="port" type="number" min="1" max="65535" value="993" required></label>
+<label>邮箱账号<input name="username" autocomplete="username" required></label>
+<label>授权码或应用密码<input name="password" type="password" autocomplete="new-password" required></label>
+<label>已发送文件夹<input name="sentFolder" placeholder="留空自动识别"></label>
+<p id="mailSettingsStatus" role="status"></p>
+<div class="mail-settings-actions"><button class="text-btn" type="button" onclick="document.getElementById('mailSettingsDialog').close()">关闭</button>
+<button class="text-btn mail-save" type="submit">保存</button></div>
+</form>
+</dialog>
+<div class="shell">
+<nav class="rail" aria-label="主导航"><div class="nav-list" id="nav"></div></nav>
+<main class="main" id="main"><div id="content"></div></main>
+</div>
+</div><script>
+let modelNames={};let renamingModel=false;let modelClickTimer;const modelLabel=m=>modelNames[m]||m;const data=[];let insights=[];window.activeMailModel=localStorage.getItem('customer-workspace-mail-model')||'';const removedKey='customer-workspace-deleted';let removed=[];try{removed=JSON.parse(localStorage.getItem(removedKey)||'[]')}catch{};const customerKey=x=>x.rowId?'row:'+x.rowId:[x.model,x.customer,x.procurementEmail].join('|');let page=localStorage.getItem('customer-workspace-page')||'overview';window.activeModel=localStorage.getItem('customer-workspace-model')||'';const pages=[['models','客户','按完整车型/产品线查看客户'],['mail','客户回复','查看客户往来和邮件信号']];const $=x=>document.getElementById(x);function esc(v){return String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}function renderNav(){$('nav').innerHTML=pages.map(p=>`<button class="nav-item ${page===p[0]?'active':''}" ${page===p[0]?'aria-current="page"':''} onclick="page='${p[0]}';render()">${p[1]}</button>`).join('')}let editingEmails=false;let emailSaving=false;let emailEpoch=0;let loaded=false;let refreshing=false;let loadNote='正在读取客户数据…';const isFullCycle=x=>!!(x.sendBlocked||(x.cycleSentCount??0)>=5);
+const blockLast=rows=>rows.slice().sort((a,b)=>Number(isFullCycle(a))-Number(isFullCycle(b)));
+function customerNameMarkup(value){
+  const name = String(value ?? '');
+  if (name === 'Ranger XXL / Schmitz + Wieseler GmbH') return 'Schmitz + Wieseler GmbH';
+  return esc(name.split(/\s+[/／|]\s+/)[0]);
+}
+function table(rows){return `<div class="panel"><div class="head"><h2>客户列表</h2><span class="sub">${rows.length} 条 ${editingEmails?`<span class="edit-tip">可直接改：客户名 / 国家 / 负责人 / 邮箱</span>`:''}<button onclick="toggleEdit()">${editingEmails?'保存':'编辑'}</button>${editingEmails?` <button onclick="editingEmails=false;render(true)">取消</button>`:''}</span></div><div class="table-wrap"><table class="table${editingEmails?' editing':''}"><thead><tr><th class="row-number" aria-label="序号"></th><th>客户</th><th>国家</th><th>邮箱</th><th>发送记录</th><th>官网</th></tr></thead><tbody>${rows.map((x,i)=>{const k=esc(customerKey(x));const edit=(f,v,ph)=>`<input class="edit-input" data-edit-field="${f}" data-row-key="${k}" data-original="${esc(v||'')}" value="${esc(v||'')}" placeholder="${ph}" aria-label="${ph}">`;const mail=x.procurementEmail||x.companyEmail;return `<tr data-row-key="${k}" class="${customerKey(x)===selectedRowKey?'selected-row':''} ${x.sendBlocked?'send-blocked':''}"><td class="row-number">${i+1}</td><td data-customer-key="${k}">${editingEmails?edit('customer',x.customer,'客户名'):`<div class="name">${customerNameMarkup(x.customer)}</div>`}</td><td>${editingEmails?edit('country',x.country,'国家'):esc(x.country||'')}</td><td>${editingEmails?edit('procurementEmail',mail,'邮箱'):mail?`<a class="link" ${x.sendBlocked?'aria-disabled="true"':`href="mailto:${esc(mail)}"`}>${esc(mail)}</a><button class="copy-email" data-copy-email="${esc(mail)}" title="复制邮箱" aria-label="复制邮箱">⧉</button>`:'—'}</td><td><div class="cycle-count">本轮 ${x.cycleSentCount??0}/5 封${x.sendBlocked?`<span class="hint" tabindex="0" data-hint="下次可发送：${esc(new Date(x.sendBlockedUntil).toLocaleString('zh-CN',{hour12:false}))}">!</span>`:''}</div>${x.bouncedCount?`<div class="meta">退信 ${x.bouncedCount} 次（不计入）</div>`:''}</td><td>${x.website?`<a class="link" target="_blank" href="${esc(x.website)}">打开</a>`:'—'}</td></tr>`}).join('')}</tbody></table></div></div>`}
+function replyCustomerKey(thread){
+  const matches=data.filter(customer=>customer.model===thread.model &&
+    customer.customer===thread.customer &&
+    String(customer.procurementEmail||customer.companyEmail||'').trim().toLowerCase()===String(thread.email||'').trim().toLowerCase());
+  return matches.length===1 ? customerKey(matches[0]) : '';
+}
+function uniqueMailCustomers(rows){const groups=new Map();for(const row of rows){const key=String(row.customer||row.procurementEmail||row.email||'').trim().toLowerCase().replace(/\s+/g,' ');if(!groups.has(key)){groups.set(key,{...row});continue;}const current=groups.get(key);if((row.sentDate||row.date||'')>(current.sentDate||current.date||''))groups.set(key,{...current,...row});const merged=groups.get(key);merged.hasReply=Boolean(current.hasReply||row.hasReply);if(current.status==='待我回复'||row.status==='待我回复')merged.status='待我回复';const history=[...(current.sentHistory||[]),...(row.sentHistory||[])];if(history.length){merged.sentHistory=[...new Map(history.map(m=>[m.uid||[m.date,m.subject].join('|'),m])).values()].sort((a,b)=>b.date.localeCompare(a.date));merged.sentCount=merged.sentHistory.length;}}return [...groups.values()];}
+const positionStorageKey='customer-workspace-scroll';let savedViewPositions={};try{savedViewPositions=JSON.parse(localStorage.getItem(positionStorageKey)||'{}')}catch{}const viewScrollPositions=new Map(Object.entries(savedViewPositions));let renderedViewKey=null;let selectedRowKey=localStorage.getItem('customer-workspace-selected-row')||'';function saveViewPosition(){if(renderedViewKey===null)return;viewScrollPositions.set(renderedViewKey,{x:window.scrollX,y:window.scrollY,tables:[...document.querySelectorAll('.table-wrap')].map(x=>({top:x.scrollTop,left:x.scrollLeft}))});try{localStorage.setItem(positionStorageKey,JSON.stringify(Object.fromEntries(viewScrollPositions)))}catch{}}let positionSaveTimer;document.addEventListener('scroll',()=>{clearTimeout(positionSaveTimer);positionSaveTimer=setTimeout(saveViewPosition,120)},true);window.addEventListener('pagehide',saveViewPosition);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveViewPosition()});document.addEventListener('click',e=>{const row=e.target.closest('tr[data-row-key]');if(!row)return;selectedRowKey=row.dataset.rowKey;localStorage.setItem('customer-workspace-selected-row',selectedRowKey);document.querySelectorAll('tr[data-row-key]').forEach(x=>x.classList.toggle('selected-row',x.dataset.rowKey===selectedRowKey))});function render(preserveRow=false){
+  const previousRows=preserveRow ? [...document.querySelectorAll('tbody tr[data-row-key]')] : [];
+  const anchor=previousRows.find(row=>row.getBoundingClientRect().top>=120);
+  const anchorTop=anchor?.getBoundingClientRect().top;
+  saveViewPosition();if(!pages.some(p=>p[0]===page))page='models';localStorage.setItem('customer-workspace-page',page);renderNav();let html='';if(!loaded&&page==='models')html='<div class="empty">'+loadNote+'</div>';else if(page==='models'){let models=[...new Set(data.map(x=>x.model))];let selected=window.activeModel||models[0];html=`<div class="chips model-switch">${models.map(m=>`<button class="chip ${m===selected?'active':''}" data-model="${esc(m)}">${esc(modelLabel(m))}</button>`).join('')}</div>${table(blockLast(data.filter(x=>x.model===selected&&!x.hasReply)))}`}else{const models=[...new Set(data.map(x=>x.model))];const selected=models.includes(window.activeMailModel)?window.activeMailModel:models[0];const rows=uniqueMailCustomers(insights.filter(x=>x.model===selected));html=`<div class="chips model-switch">${models.map(m=>`<button class="chip ${m===selected?'active':''}" data-mail-model="${esc(m)}">${esc(modelLabel(m))}</button>`).join('')}</div><div class="mail-list">${rows.map(x=>`<details class="mail-collapse" ${replyCustomerKey(x)?`data-customer-key="${esc(replyCustomerKey(x))}"`: ''}><summary><span><b>${customerNameMarkup(x.customer)}</b><small>${esc(x.email)}${x.email?` <button type="button" class="copy-email" data-copy-email="${esc(x.email)}" title="复制邮箱" aria-label="复制邮箱">⧉</button>`:''}</small></span><span class="meta">${esc(x.date)}</span></summary><div class="mail-body">${x.replyFrom?`<div class="meta">客户来信邮箱：${esc(x.replyFrom)}</div>`:''}<b>${x.latestDirection==='outgoing'?'我最后的回复 · 原文':'客户最新回复 · 原文'}</b><div class="meta">${x.latestDirection==='outgoing'?'我已回复，等待客户回复':x.hasProgress?'客户提出业务需求，待我回复':'客户人工回复，待我处理'}</div><div class="meta">${esc(x.subject)}</div><p style="white-space:pre-wrap">${esc(x.latestText||'正文为空或仅含附件，请查看原邮件。')}</p>${x.latestDirection==='outgoing'?`<div class="suggest"><b>此前客户说了什么</b><div class="meta">${esc(x.customerReplyDate||'')}</div><p style="white-space:pre-wrap">${esc(x.customerText||'')}</p></div>`:''}</div></details>`).join('')||'<div class="empty">该车型暂无未删除的客户回复记录。</div>'}</div>`
+}const viewKey=page==='mail'?'mail|'+(window.activeMailModel||data[0]?.model||''):page+'|'+(window.activeModel||[...new Set(data.map(x=>x.model))][0]||'');const savedScroll=viewScrollPositions.get(viewKey)||{x:0,y:0,tables:[]};const samePage=renderedViewKey&&renderedViewKey.split('|')[0]===page;const windowPosition=samePage?{x:window.scrollX,y:window.scrollY}:savedScroll;$('content').innerHTML=html;renderedViewKey=data.length?viewKey:null;document.querySelectorAll('.table-wrap').forEach((x,i)=>{const saved=savedScroll.tables[i];if(saved){x.scrollTop=saved.top;x.scrollLeft=saved.left}});window.scrollTo({left:windowPosition.x,top:windowPosition.y,behavior:'instant'});
+  if(anchor){
+    const matchingRow=[...document.querySelectorAll('tbody tr[data-row-key]')].find(row=>row.dataset.rowKey===anchor.dataset.rowKey);
+    if(matchingRow)window.scrollTo({left:windowPosition.x,top:window.scrollY+matchingRow.getBoundingClientRect().top-anchorTop,behavior:'instant'});
+  }
+}document.addEventListener('click',e=>{const b=e.target.closest('.model-switch button');if(!b)return;clearTimeout(modelClickTimer);modelClickTimer=setTimeout(()=>{if(b.dataset.mailModel){window.activeMailModel=b.dataset.mailModel;localStorage.setItem('customer-workspace-mail-model',window.activeMailModel)}else{window.activeModel=b.dataset.model;localStorage.setItem('customer-workspace-model',window.activeModel)}render()},260)});document.addEventListener('dblclick',async e=>{const b=e.target.closest('.model-switch button');if(!b)return;clearTimeout(modelClickTimer);const model=b.dataset.mailModel||b.dataset.model;renamingModel=true;const name=prompt('修改车型名称',modelLabel(model));if(name===null||!name.trim()||name.trim()===modelLabel(model)){renamingModel=false;return}try{const response=await fetch('/api/model-name',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model,name:name.trim()})});if(!response.ok)throw Error('保存失败');modelNames=(await response.json()).modelNames;render()}catch{alert('车型名称保存失败，请重试')}finally{renamingModel=false}});const menu=document.createElement('div');menu.style.cssText='position:fixed;display:none;z-index:1000;padding:8px 0;background:var(--paper);border:1px solid var(--rule);border-radius:0';const deleteButton=document.createElement('button');deleteButton.textContent='删除客户';deleteButton.style.cssText='border:0;background:none;color:var(--signal);font-size:13px;padding:8px 18px;cursor:pointer';menu.appendChild(deleteButton);document.body.appendChild(menu);let selectedCustomer='';deleteButton.addEventListener('click',async()=>{
+  const key=selectedCustomer;
+  menu.style.display='none';
+  if(!data.some(customer=>customerKey(customer)===key))return;
+  try{
+    const response=await fetch('/api/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key})});
+    if(!response.ok)throw Error('Delete failed');
+    insights=insights.filter(thread=>replyCustomerKey(thread)!==key);
+    removed=[...new Set([...removed,key])];
+    localStorage.setItem(removedKey,JSON.stringify(removed));
+    const index=data.findIndex(customer=>customerKey(customer)===key);
+    if(index>=0)data.splice(index,1);
+    render();
+    refreshMail();
+  }catch{alert('删除未保存，请重试。');}
+});
+document.addEventListener('click',()=>menu.style.display='none');document.addEventListener('keydown',e=>{if(e.key==='Escape')menu.style.display='none';});window.addEventListener('scroll',()=>menu.style.display='none',true);
+document.addEventListener('input',e=>{const input=e.target.closest('[data-edit-field]');if(!input)return;for(const other of document.querySelectorAll('[data-edit-field]'))if(other!==input&&other.dataset.rowKey===input.dataset.rowKey&&other.dataset.editField===input.dataset.editField)other.value=input.value;});
+async function toggleEdit(){if(emailSaving)return;if(!editingEmails){emailEpoch++;editingEmails=true;render(true);return;}
+const inputs=[...document.querySelectorAll('[data-edit-field]')].filter(i=>i.value.trim()!==i.dataset.original);
+if(inputs.some(i=>i.dataset.editField==='customer'&&!i.value.trim())){alert('客户名不能为空');return;}
+if(inputs.some(i=>i.dataset.editField==='procurementEmail'&&i.value.trim()&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(i.value.trim()))){alert('请填写有效邮箱');return;}
+const updates=new Map();for(const i of inputs){const key=i.dataset.rowKey;if(!updates.has(key))updates.set(key,{key});updates.get(key)[i.dataset.editField]=i.value.trim();}
+emailSaving=true;emailEpoch++;
+try{if(updates.size){const response=await fetch('/api/customer-edit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({updates:[...updates.values()]})});if(!response.ok)throw Error('HTTP '+response.status);const result=await response.json();if(!result.saved)throw Error('未保存');for(const c of data){const u=updates.get(customerKey(c));if(u)for(const k in u)if(k!=='key')c[k]=u[k];}}
+editingEmails=false;render(true);document.getElementById('syncTime').textContent='修改已保存';}catch{alert('保存失败，修改仍保留，请重试');}finally{emailSaving=false;}}
+let currentMailSettings={};
+function openMailSettings(){
+  const form=$('mailSettingsForm');
+  for(const name of ['host','port','username','sentFolder'])form.elements[name].value=currentMailSettings[name]??(name==='port'?993:'');
+  form.elements.password.value='';
+  $('mailSettingsStatus').textContent=$('mailRecordTime').title;
+  $('mailSettingsDialog').showModal();
+}
+async function saveMailSettings(event){
+  event.preventDefault();
+  const form=event.currentTarget;
+  const submit=form.querySelector('[type="submit"]');
+  submit.disabled=true;
+  $('mailSettingsStatus').textContent='正在验证邮箱连接…';
+  try{
+    const settings=Object.fromEntries(new FormData(form));
+    const response=await fetch('/api/mail-settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(settings)});
+    if(response.status===409){$('mailSettingsStatus').textContent='正在同步，请稍后再保存。';return;}
+    if(!response.ok){
+      const reason=await response.json().catch(()=>null);
+      $('mailSettingsStatus').textContent=reason?.error||'保存失败，请检查邮箱配置。';
+      return;
+    }
+    form.elements.password.value='';
+    $('mailRecordTime').textContent='正在同步邮件…';
+    $('mailSettingsDialog').close();
+    refreshMail();
+  }catch{
+    $('mailSettingsStatus').textContent='验证失败，请检查服务器、授权码和已发送文件夹。';
+  }finally{submit.disabled=false;}
+}
+function renderMailStatus(state){
+  currentMailSettings=state.mailSettings||{};
+  const label=$('mailRecordTime');
+  const date=new Date(state.syncedAt);
+  if(state.syncedAt&&!Number.isNaN(date.getTime())){
+    const options={timeZone:'Asia/Shanghai',year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'};
+    label.textContent='最近成功同步：'+date.toLocaleString('zh-CN',options);
+  }else label.textContent=state.mailConfigured?(state.syncStatus?.error?'同步失败':'等待首次同步'):'';
+  label.title=state.syncStatus?.error?'最近一次同步失败，请检查邮箱配置。':'';
+}
+document.addEventListener('contextmenu',e=>{const item=e.target.closest('[data-customer-key]');if(!item)return;e.preventDefault();selectedCustomer=item.dataset.customerKey;menu.style.display='block';menu.style.left=Math.max(0,Math.min(e.clientX,window.innerWidth-150))+'px';menu.style.top=Math.max(0,Math.min(e.clientY,window.innerHeight-55))+'px';});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-copy-email]');if(!b)return;e.preventDefault();e.stopPropagation();try{await navigator.clipboard.writeText(b.dataset.copyEmail);const old=b.textContent;b.textContent='已复制';setTimeout(()=>b.textContent=old,1200)}catch{b.textContent='复制失败';setTimeout(()=>b.textContent='复制',1200)}});render();async function refreshMail(){if(editingEmails||emailSaving||renamingModel||refreshing)return;refreshing=true;const requestEpoch=emailEpoch;const ctrl=typeof AbortController!=='undefined'?new AbortController():null;const timer=ctrl?setTimeout(()=>ctrl.abort(),8000):null;try{const r=await fetch('/api/state',ctrl?{signal:ctrl.signal}:{});if(!r.ok)return;const state=await r.json();if(editingEmails||emailSaving||requestEpoch!==emailEpoch)return;if(!state.customers.length&&loaded)return;modelNames=state.modelNames||{};removed=[...new Set([...removed,...(state.deletedKeys||[])])];renderMailStatus(state);data.splice(0,data.length,...state.customers.filter(x=>!removed.includes(customerKey(x))));insights=state.threads.filter(x=>x.hasReply===true&&data.some(c=>c.model===x.model&&c.customer===x.customer));loaded=true;render();}catch{loadNote='数据读取超时，正在重试…';const el=document.getElementById('content').querySelector?.('.empty');if(el)el.textContent=loadNote;document.getElementById('syncTime').textContent='数据读取中，请稍候';}finally{if(timer)clearTimeout(timer);refreshing=false;}}refreshMail();setInterval(refreshMail,15000);</script></body></html>

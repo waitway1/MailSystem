@@ -1,0 +1,12 @@
+/app-data/
+/outputs/
+/设计/
+/归档/
+/AGENTS.md
+**/vendor/
+**/__pycache__/
+*.py[cod]
+*.log
+*.dpapi
+.env
+.env.*
