@@ -96,14 +96,26 @@ def collect(mail,store,atomic):
  if overrides.exists():return cache['reports']+json.loads(overrides.read_text(encoding='utf-8'))
  return cache['reports']
 
-def failed_send(message,recipient,reports):
+def failed_send(message,recipient,reports,outgoing):
  mid=str(message.get('message-id','')).strip();recipient=recipient.lower()
  for report in reports:
   if recipient not in report['recipients']:continue
   if mid and mid in report['messageIds']:return True
-  # Exact original date + subject is safe when a sender omitted Message-ID.
+  # Reports without an original Message-ID may use the server's receipt time.
   if not report['messageIds'] or not mid:
-   try:same_date=email.utils.parsedate_to_datetime(message['date'])==email.utils.parsedate_to_datetime(report['date'])
-   except (ValueError,TypeError,KeyError):same_date=False
-   if same_date and message.get('subject')==report['subject']:return True
+   if message.get('subject')!=report['subject']:continue
+   try:
+    report_date=email.utils.parsedate_to_datetime(report['date'])
+    delta=abs((email.utils.parsedate_to_datetime(message['date'])-report_date).total_seconds())
+   except (ValueError,TypeError,KeyError):continue
+   if delta==0:return True
+   if not report['messageIds'] and delta<=30:
+    candidates=[]
+    for candidate in outgoing:
+     if candidate.get('subject')!=report['subject']:continue
+     try:
+      candidate_delta=abs((email.utils.parsedate_to_datetime(candidate['date'])-report_date).total_seconds())
+     except (ValueError,TypeError,KeyError):continue
+     if candidate_delta<=30:candidates.append(candidate)
+    if len(candidates)==1 and candidates[0]==message:return True
  return False

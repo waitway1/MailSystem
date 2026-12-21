@@ -190,8 +190,8 @@ def sync():
    outgoing=[m for m in sent if addr in addresses(m['to']) and timestamp(m)>0 and datetime.datetime.fromtimestamp(timestamp(m),datetime.timezone.utc).year>1970];incoming=[m for m in inbox if reply_matches(m,addr,sent) and not re.match(r'\s*(?:undeliverable|delivery failed|退信)',m['subject'],re.I)]
    outgoing.sort(key=timestamp,reverse=True);incoming.sort(key=timestamp,reverse=True)
    outgoing=list({m.get('message-id') or m['uid']:m for m in reversed(outgoing)}.values());outgoing.sort(key=timestamp,reverse=True)
-   failed=[m for m in outgoing if delivery.failed_send(m,addr,failures)]
-   outgoing=[m for m in outgoing if not delivery.failed_send(m,addr,failures)]
+   failed=[m for m in outgoing if delivery.failed_send(m,addr,failures,outgoing)]
+   outgoing=[m for m in outgoing if m not in failed]
    c['bouncedHistory']=[{'uid':m['uid'],'subject':m.get('subject',''),'date':m.get('date','')} for m in failed]
    c['bouncedCount']=len(failed)
    c['sentHistory']=[{'date':datetime.datetime.fromtimestamp(timestamp(m),datetime.timezone(datetime.timedelta(hours=8))).strftime('%Y-%m-%d %H:%M'),'subject':m.get('subject',''),'uid':m['uid']} for m in outgoing]
@@ -228,7 +228,7 @@ def sync():
   with (STORE/'sync-history.jsonl').open('a',encoding='utf-8') as log:log.write(json.dumps(dict(SYNC_STATUS,time=datetime.datetime.now().isoformat()),ensure_ascii=False)+'\n')
   LOCK.release()
 def loop():
- while True:sync();time.sleep(3600)
+ while True:sync();time.sleep(1800)
 STATE_CACHE={'body':None,'time':0}
 class Handler(SimpleHTTPRequestHandler):
  def __init__(self,*args,**kwargs):super().__init__(*args,directory=str(ROOT),**kwargs)
