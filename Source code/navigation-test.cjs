@@ -57,6 +57,15 @@ vm.runInContext("page='mail';render()",r.ctx);
 if(!r.nodes.content.innerHTML.includes('mail-list'))throw Error('mail list missing');
 if(r.nodes.content.innerHTML.includes('list-meta'))throw Error('list-meta still present');
 if(r.nodes.content.innerHTML.includes(' · 等待客户回复'))throw Error('status text still in mail summary');
+vm.runInContext("insights=[{model:'M',customer:'ACME',hasReply:true,latestText:'original reply'}];render()",r.ctx);
+const replyHtml=r.nodes.content.innerHTML;
+r.nodes.content.innerHTML=replyHtml.replace('data-reply-key="acme"','data-reply-key="acme" open');
+vm.runInContext('render()',r.ctx);
+if(!r.nodes.content.innerHTML.includes('data-reply-key="acme" open'))throw Error('unchanged refresh rebuilt the reply list');
+r.ctx.document.querySelectorAll=selector=>selector==='.mail-collapse[open]'?[{dataset:{replyKey:'acme'}}]:[];
+vm.runInContext("insights[0].latestText='updated reply';render()",r.ctx);
+if(!r.nodes.content.innerHTML.includes('updated reply')||!r.nodes.content.innerHTML.includes('data-reply-key="acme" open'))throw Error('updated reply lost its expanded state');
+r.ctx.document.querySelectorAll=()=>[];
 // 车型切换（单击延迟 260ms 后生效）与重载恢复
 vm.runInContext("page='models';render()",r.ctx);
 const modelBtn={dataset:{model:'Jetour Traveller T2 配件'}};

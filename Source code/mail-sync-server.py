@@ -9,11 +9,39 @@ dspec=importlib.util.spec_from_file_location('delivery_tracking',ROOT/'delivery-
 
 pspec=importlib.util.spec_from_file_location('send_policy',ROOT/'send-policy.py');send_policy=importlib.util.module_from_spec(pspec);pspec.loader.exec_module(send_policy)
 
+def auto_submitted(value):
+ return value.partition(';')[0].strip().lower() in {'auto-generated','auto-replied'}
+
 def is_automatic(body, subject=''):
- # Local notification detection only. No translation or model/network analysis.
  from html import unescape
- text=unescape(re.sub(r'<[^>]+>', ' ', body))
- return bool(re.search(r'we have received your (inquiry|enquiry|message).{0,220}(processing|respond)|ihre anfrage ist bei uns eingegangen|out of (the )?office|this is an automated|automatically generated|automatic reply|autoreply|abwesenheitsnotiz|automatische antwort|自动回复|不在办公室', text[:3500]+' '+subject, re.I|re.S))
+ # Remove quoted history before considering any text-based signals.
+ body=re.split(r'<blockquote\b|<[^>]+\bclass=["\'][^"\']*\bgmail_quote\b',body,maxsplit=1,flags=re.I)[0]
+ text=unescape(display_body(body))
+ text=re.split(r'^\s*(?:>+|On .{1,500} wrote:\s*$|From:\s|发件人[：:]|[- ]*Original Message[- ]*$)',text,maxsplit=1,flags=re.I|re.M)[0]
+ text=re.sub(r'^\s*(?:hi|hello|dear)\s+[^,\n]{1,80},\s*','',text,flags=re.I)
+ opening=' '.join(text.split())[:650]
+ acknowledgement=(
+  r'(?:thank(?:s| you) for (?:contacting|reaching out to) us[!.]?\s+)?'
+  r'(?:(?:we would like to acknowledge that )?(?:we (?:have )?received|we(?:’|\x27)ve received) your (?:support )?(?:request|enquiry|inquiry|message|email)\b'
+  r'|your (?:support )?(?:request|enquiry|inquiry|message|email) (?:has been|was) received\b)'
+ )
+ ticket_created=(
+  r'\b(?:ticket|case|support request)(?:\s+#?[\w-]*\d[\w-]*)?\s+(?:has been|was|is now) (?:created|logged|opened|registered)\b'
+  r'|\b(?:we (?:have )?|and )(?:created|logged|opened|registered) (?:a |your )?(?:support )?(?:ticket|case)\b'
+ )
+ next_response=r'\b(?:our team|an agent|a representative|someone|we)\s+will\s+(?:be reviewing|review|respond|reply|get back|contact)\b'
+ if re.match(acknowledgement,opening,re.I) and re.search(ticket_created,opening,re.I):
+  return True
+ if (re.match(r'(?:a |your )?(?:support )?(?:ticket|case|support request)\b',opening,re.I)
+     and re.search(ticket_created,opening,re.I) and re.search(next_response,opening,re.I)):
+  return True
+ if (re.match(r'(?:您好[，,！!]?\s*)?(?:我们)?(?:已|已经)收到您(?:的|提交的)(?:请求|邮件|咨询|反馈)',opening)
+     and re.search(r'(?:已|已经)(?:为您)?(?:创建|建立|生成)工单|工单(?:已|已经)(?:创建|建立|生成)',opening)):
+  return True
+ explicit=r'out of (?:the )?office|this is an automated|automatically generated|automatic reply|auto.?reply|abwesenheitsnotiz|automatische antwort|自动回复|不在办公室'
+ return bool(re.match(explicit,opening,re.I)
+             or re.match(r'\s*(?:\[\s*)?(?:'+explicit+r')\b',subject,re.I)
+             or re.match(r'ihre anfrage ist bei uns eingegangen',opening,re.I))
 
 def display_body(body):
  if not re.search(r'<(?:html|body|div|p|br|table)\b', body, re.I):return body.replace('\r','')
@@ -68,7 +96,12 @@ def atomic(name,data):
  import uuid
  p=STORE/name;tmp=p.with_name(p.name+'.'+uuid.uuid4().hex+'.tmp');tmp.write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf-8');os.replace(tmp,p)
 def timestamp(m):
- try:return email.utils.parsedate_to_datetime(m['date']).timestamp()
+ try:
+  date=email.utils.parsedate_to_datetime(m['date'])
+  # RFC 5322 uses -0000 for UTC when the sender's local zone is unknown.
+  if date.tzinfo is None and re.search(r'\s-0000(?:\s|\(|$)',m['date']):
+   date=date.replace(tzinfo=datetime.timezone.utc)
+  return date.timestamp()
  except:return 0
 def addresses(v):return {a.lower() for _,a in email.utils.getaddresses([v]) if '@' in a}
 def message_ids(value):return set(re.findall(r'<[^<>\s]+>',str(value or '')))
@@ -82,9 +115,10 @@ def customer_headers(folder,customers,mail,cache_dir):
  cache_path=cache_dir/('mail-cache-'+folder+'.json')
  cache=json.loads(cache_path.read_text(encoding='utf-8')) if cache_path.exists() else {'lastUid':0,'messages':[],'validity':None}
  addresses_set={(c.get('procurementEmail') or c.get('companyEmail') or '').strip().lower() for c in customers}
- backfill=cache.get('headerVersion')!=2 or not addresses_set.issubset(set(cache.get('coveredAddresses',[])))
+ header_version=3 if folder=='INBOX' else 2
+ backfill=cache.get('headerVersion')!=header_version or not addresses_set.issubset(set(cache.get('coveredAddresses',[])))
  if backfill:
-  cache.update(lastUid=0,messages=[],headerVersion=2,coveredAddresses=sorted(addresses_set));atomic(cache_path,cache)
+  cache.update(lastUid=0,messages=[])
  sent_cache=cache_dir/'mail-cache-Sent.json'
  sent_headers=json.loads(sent_cache.read_text(encoding='utf-8')).get('messages',[]) if folder=='INBOX' and sent_cache.exists() else []
  known_sent_ids=set().union(*(message_ids(h.get('message-id','')) for h in sent_headers if addresses(h.get('to','')) & addresses_set)) if sent_headers else set()
@@ -115,11 +149,11 @@ def customer_headers(folder,customers,mail,cache_dir):
      msg=BytesParser(policy=policy.default).parsebytes(part[1].replace(b'\r\r\n',b'\r\n'));field='From' if folder=='INBOX' else 'To'
      refs=message_ids(str(msg.get('In-Reply-To','')))|message_ids(str(msg.get('References','')))
      if not (addresses(str(msg.get(field,''))) & addresses_set) and not (folder=='INBOX' and refs & known_sent_ids):continue
-     if folder=='INBOX' and str(msg.get('Auto-Submitted','no')).lower()!='no':continue
-     messages.append({'uid':uid[1].decode(),**{k.lower():str(msg.get(k,'')) for k in ['From','To','Subject','Date','Message-ID','In-Reply-To','References']}})
-    fetched+=len(selected);cache.update(lastUid=max(map(int,selected)),messages=messages,validity=validity,headerVersion=2,coveredAddresses=sorted(addresses_set))
-    atomic(cache_path,cache);SYNC_STATUS.update(processed=fetched)
- cache['validity']=validity;cache['headerVersion']=2;cache['coveredAddresses']=sorted(addresses_set);atomic(cache_path,cache)
+     messages.append({'uid':uid[1].decode(),**{k.lower():str(msg.get(k,'')) for k in ['From','To','Subject','Date','Message-ID','In-Reply-To','References','Auto-Submitted']}})
+    fetched+=len(selected);cache.update(lastUid=max(map(int,selected)),messages=messages,validity=validity,headerVersion=header_version,coveredAddresses=sorted(addresses_set))
+    if not backfill:atomic(cache_path,cache)
+    SYNC_STATUS.update(processed=fetched)
+ cache['validity']=validity;cache['headerVersion']=header_version;cache['coveredAddresses']=sorted(addresses_set);atomic(cache_path,cache)
  SYNC_STATUS[folder+'New']=fetched
  return messages
 
@@ -153,7 +187,7 @@ def sync():
     c.pop(field,None)
    addr=(c.get('procurementEmail') or c.get('companyEmail') or '').strip().lower()
    if '@' not in addr:continue
-   outgoing=[m for m in sent if addr in addresses(m['to']) and timestamp(m)>0 and datetime.datetime.fromtimestamp(timestamp(m),datetime.timezone.utc).year>1970];incoming=[m for m in inbox if reply_matches(m,addr,sent) and not re.search('automatic reply|auto.?reply|out of office|undeliverable|delivery failed|退信|自动回复|autoreply',m['subject'],re.I)]
+   outgoing=[m for m in sent if addr in addresses(m['to']) and timestamp(m)>0 and datetime.datetime.fromtimestamp(timestamp(m),datetime.timezone.utc).year>1970];incoming=[m for m in inbox if reply_matches(m,addr,sent) and not re.match(r'\s*(?:undeliverable|delivery failed|退信)',m['subject'],re.I)]
    outgoing.sort(key=timestamp,reverse=True);incoming.sort(key=timestamp,reverse=True)
    outgoing=list({m.get('message-id') or m['uid']:m for m in reversed(outgoing)}.values());outgoing.sort(key=timestamp,reverse=True)
    failed=[m for m in outgoing if delivery.failed_send(m,addr,failures)]
@@ -164,6 +198,7 @@ def sync():
    c['sentCount']=len(c['sentHistory'])
    human=[];automatic_count=0
    for message in incoming:
+    if auto_submitted(message.get('auto-submitted','')):automatic_count+=1;continue
     body=latest_body('INBOX',message,mail,cache_dir)
     if is_automatic(body,message.get('subject','')):automatic_count+=1;continue
     human.append(message);break
@@ -288,6 +323,27 @@ class Handler(SimpleHTTPRequestHandler):
     self.send_response(200);self.end_headers();self.wfile.write(b'{"saved":true}')
    except Exception:self.send_error(400)
    return
+  if self.path=='/api/send-record':
+   try:
+    body=json.loads(self.rfile.read(int(self.headers.get('Content-Length','0'))))
+    address=str(body.get('email','')).strip().lower(); subject=str(body.get('subject','')).strip(); message_id=str(body.get('messageId','')).strip(); sent_at=str(body.get('sentAt','')).strip()
+    if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',address) or not subject or len(subject)>300 or len(message_id)>500:raise ValueError('Invalid send record')
+    stamp=sent_at or datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).strftime('%Y-%m-%d %H:%M')
+    value=json.loads((STORE/'model-pages.json').read_text(encoding='utf-8-sig')); rows=value if isinstance(value,list) else value['customers']
+    row=next((c for c in rows if (c.get('procurementEmail') or c.get('companyEmail') or '').strip().lower()==address),None)
+    if row is None:raise ValueError('Unknown customer')
+    history=list(row.get('sentHistory') or [])
+    identity=message_id or '|'.join((stamp,subject,address))
+    if not any(str(x.get('uid',''))==identity for x in history):
+     history.insert(0,{'date':stamp,'subject':subject,'uid':identity})
+    row['sentHistory']=history;row['sentCount']=len(history);row['sentDate']=history[0].get('date',stamp);row['cycleSentCount']=int(row.get('cycleSentCount') or 0)+1;row['hasReply']=False;row['status']='等待客户回复'
+    atomic('model-pages.json',rows)
+    live_path=STORE/'live-mail.json';live=json.loads(live_path.read_text(encoding='utf-8-sig'));live_rows=live.get('customers',[])
+    for item in live_rows:
+     if (item.get('procurementEmail') or item.get('companyEmail') or '').strip().lower()==address:item.update(row)
+    live['customers']=live_rows;atomic('live-mail.json',live);STATE_CACHE['body']=None
+    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.end_headers();self.wfile.write(json.dumps({'saved':True,'email':address},ensure_ascii=False).encode());return
+   except Exception:self.send_error(400);return
   if self.path!='/api/delete':self.send_error(404);return
   try:
    body=json.loads(self.rfile.read(int(self.headers.get('Content-Length','0'))));key=body['key'];keys=deleted()
