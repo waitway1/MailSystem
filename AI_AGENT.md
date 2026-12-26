@@ -8,6 +8,12 @@
 
 AI 助手开始工作前应确认服务可访问，并先读取一次 `/api/state`。
 
+## 安装和客户导入
+
+当用户说“帮我安装此项目”时，AI 应指导或调用用户环境允许的安装工具完成以下步骤：确认 Windows Python 3.10 或更新版本，运行 `py -3 -m pip install -r "Source code/requirements.txt"`，运行 `Start Customer System.cmd`，然后检查 `http://127.0.0.1:8766/` 是否可访问。Node.js 只用于运行 `navigation-test.cjs`，不是系统运行依赖。
+
+客户资料由用户发送给 AI 后导入。输入可以是 Excel、CSV、JSON、邮件内容或网页资料。AI 应先识别并整理 `rowId`、`customer`、`model`、`country`、`contact`、`companyEmail`、`website` 等字段，报告缺失字段、重复客户和无法确认的值，得到用户确认后再写入系统。导入完成后重新读取 `/api/state`，报告实际导入数量和失败记录。除非用户明确要求，AI 不应直接覆盖现有客户或删除旧数据。
+
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8766/api/state
 ```
@@ -125,7 +131,7 @@ Invoke-RestMethod http://127.0.0.1:8766/api/state
 
 ## AI 连接说明
 
-将本文件提供给 AI 只能让 AI 理解项目规则和 API。要让 AI 直接操作本机系统，所使用的客户端还必须允许访问 `127.0.0.1:8766`，或运行一个把 AI 工具调用转发到这些 HTTP 接口的本地 MCP/HTTP 桥接服务。连接配置应放在 AI 客户端自己的工具配置中，不要把邮箱凭据、授权码或本机敏感数据写入本文件或提交到 GitHub。
+将本文件提供给 AI 可以让 AI 理解安装、导入和 API 规则，但普通网页聊天本身不能在用户电脑上执行安装命令，也不能直接访问 `127.0.0.1:8766`。具备本地终端和文件工具的 AI 客户端可以直接完成安装和调用。没有这些工具时，需要用户执行安装命令，或配置本地 HTTP/MCP 桥接服务。连接配置应放在 AI 客户端自己的工具配置中，不要把邮箱凭据、授权码或本机敏感数据写入本文件或提交到 GitHub。
 
 ## 验证
 
