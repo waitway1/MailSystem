@@ -1,5 +1,4 @@
-
-let modelNames={};let renamingModel=false;let modelClickTimer;const modelLabel=m=>modelNames[m]||m;const data=[];let insights=[];window.activeMailModel=localStorage.getItem('customer-workspace-mail-model')||'';const removedKey='customer-workspace-deleted';let removed=[];try{removed=JSON.parse(localStorage.getItem(removedKey)||'[]')}catch{};const customerKey=x=>x.rowId?'row:'+x.rowId:[x.model,x.customer,x.procurementEmail].join('|');let page=localStorage.getItem('customer-workspace-page')||'overview';window.activeModel=localStorage.getItem('customer-workspace-model')||'';const pages=[['models','客户','按完整车型/产品线查看客户'],['mail','客户回复','查看客户往来和邮件信号']];const $=x=>document.getElementById(x);function esc(v){return String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}function renderNav(){$('nav').innerHTML=pages.map(p=>`<button class="nav-item ${page===p[0]?'active':''}" ${page===p[0]?'aria-current="page"':''} onclick="page='${p[0]}';render()">${p[1]}</button>`).join('')}let editingEmails=false;let emailSaving=false;let emailEpoch=0;let loaded=false;let refreshing=false;let loadNote='正在读取客户数据…';const isFullCycle=x=>!!(x.sendBlocked||(x.cycleSentCount??0)>=5);
+let modelNames={};let renamingModel=false;let modelClickTimer;const modelLabel=m=>modelNames[m]||m;const data=[];let insights=[];window.activeMailModel=localStorage.getItem('customer-workspace-mail-model')||'';const removedKey='customer-workspace-deleted';let removed=[];try{removed=JSON.parse(localStorage.getItem(removedKey)||'[]')}catch{};const customerKey=x=>x.rowId?'row:'+x.rowId:[x.model,x.customer,x.procurementEmail].join('|');let page=localStorage.getItem('customer-workspace-page')||'overview';window.activeModel=localStorage.getItem('customer-workspace-model')||'';const pages=[['models','客户','按完整车型/产品线查看客户'],['mail','客户回复','查看客户往来和邮件信号'],['search','搜索','搜索所有车型的客户']];const $=x=>document.getElementById(x);function esc(v){return String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}function renderNav(){$('nav').innerHTML=pages.map(p=>`<button class="nav-item ${page===p[0]?'active':''}" ${page===p[0]?'aria-current="page"':''} onclick="page='${p[0]}';render()">${p[1]}</button>`).join('')}let editingEmails=false;let emailSaving=false;let emailEpoch=0;let loaded=false;let refreshing=false;let loadNote='正在读取客户数据…';const isFullCycle=x=>!!(x.sendBlocked||(x.cycleSentCount??0)>=5);
 const blockLast=rows=>rows.slice().sort((a,b)=>Number(isFullCycle(a))-Number(isFullCycle(b)));
 function customerNameMarkup(value){
   const name = String(value ?? '');
@@ -15,6 +14,25 @@ function sendTimeHint(customer){
   }
   return `<span class="hint" tabindex="0" data-hint="${esc(hint)}" aria-label="${esc(hint)}">!</span>`;
 }
+function customerSearchResults(){
+  if(!loaded)return '<div class="empty">'+loadNote+'</div>';
+  const query=($('customer-search').value||'').trim().toLowerCase();
+  if(!query)return '';
+  const rows=data.filter(row=>[row.customer,row.country,row.procurementEmail,row.companyEmail]
+    .some(value=>String(value??'').toLowerCase().includes(query)));
+  if(!rows.length)return '<div class="empty" role="status">没有匹配的客户</div>';
+  return `<div class="sub" role="status">${rows.length} 条</div>
+    <table class="search-results"><thead><tr><th>客户</th><th>国家</th><th>邮箱</th><th>车型</th></tr></thead><tbody>
+    ${rows.map(row=>`<tr><td>${customerNameMarkup(row.customer)}</td><td>${esc(row.country)}</td>
+      <td>${[...new Set([row.procurementEmail,row.companyEmail].filter(Boolean))].map(esc).join('<br>')}</td>
+      <td>${esc(modelLabel(row.model))}</td></tr>`).join('')}
+    </tbody></table>`;
+}
+document.addEventListener('input',event=>{
+  if(page==='search'&&event.target.id==='customer-search'&&!event.isComposing){
+    $('content').innerHTML=customerSearchResults();
+  }
+});
 function table(rows){return `<div class="panel"><div class="head"><h2>客户列表</h2><span class="sub">${rows.length} 条 ${editingEmails?`<span class="edit-tip">可直接改：客户名 / 国家 / 负责人 / 邮箱</span>`:''}<button onclick="toggleEdit()">${editingEmails?'保存':'编辑'}</button>${editingEmails?` <button onclick="editingEmails=false;render(true)">取消</button>`:''}</span></div><div class="table-wrap"><table class="table${editingEmails?' editing':''}"><thead><tr><th class="row-number" aria-label="序号"></th><th>客户</th><th>国家</th><th>邮箱</th><th>发送记录</th><th>官网</th></tr></thead><tbody>${rows.map((x,i)=>{const k=esc(customerKey(x));const edit=(f,v,ph)=>`<input class="edit-input" data-edit-field="${f}" data-row-key="${k}" data-original="${esc(v||'')}" value="${esc(v||'')}" placeholder="${ph}" aria-label="${ph}">`;const mail=x.procurementEmail||x.companyEmail;return `<tr data-row-key="${k}" class="${customerKey(x)===selectedRowKey?'selected-row':''} ${x.sendBlocked?'send-blocked':''}"><td class="row-number">${i+1}</td><td data-customer-key="${k}">${editingEmails?edit('customer',x.customer,'客户名'):`<div class="name">${customerNameMarkup(x.customer)}</div>`}</td><td>${editingEmails?edit('country',x.country,'国家'):esc(x.country||'')}</td><td>${editingEmails?edit('procurementEmail',mail,'邮箱'):mail?`<a class="link" ${x.sendBlocked?'aria-disabled="true"':`href="mailto:${esc(mail)}"`}>${esc(mail)}</a><button class="copy-email" data-copy-email="${esc(mail)}" title="复制邮箱" aria-label="复制邮箱">⧉</button>`:'—'}</td><td><div class="cycle-count">本轮 ${x.cycleSentCount??0}/5 封${sendTimeHint(x)}</div>${x.bouncedCount?`<div class="meta">退信 ${x.bouncedCount} 次（不计入）</div>`:''}</td><td>${x.website?`<a class="link" target="_blank" href="${esc(x.website)}">打开</a>`:'—'}</td></tr>`}).join('')}</tbody></table></div></div>`}
 function replyCustomerKey(thread){
   const matches=data.filter(customer=>customer.model===thread.model &&
@@ -28,11 +46,12 @@ const positionStorageKey='customer-workspace-scroll';let savedViewPositions={};t
   const previousRows=preserveRow ? [...document.querySelectorAll('tbody tr[data-row-key]')] : [];
   const anchor=previousRows.find(row=>row.getBoundingClientRect().top>=120);
   const anchorTop=anchor?.getBoundingClientRect().top;
-  saveViewPosition();if(!pages.some(p=>p[0]===page))page='models';localStorage.setItem('customer-workspace-page',page);renderNav();let html='';if(!loaded&&page==='models')html='<div class="empty">'+loadNote+'</div>';else if(page==='models'){let models=[...new Set(data.map(x=>x.model))];let selected=window.activeModel||models[0];html=`<div class="chips model-switch">${models.map(m=>`<button class="chip ${m===selected?'active':''}" data-model="${esc(m)}">${esc(modelLabel(m))}</button>`).join('')}</div>${table(blockLast(data.filter(x=>x.model===selected&&!x.hasReply)))}`}else{const models=[...new Set(data.map(x=>x.model))];const selected=models.includes(window.activeMailModel)?window.activeMailModel:models[0];const rows=uniqueMailCustomers(insights.filter(x=>x.model===selected));html=`<div class="chips model-switch">${models.map(m=>`<button class="chip ${m===selected?'active':''}" data-mail-model="${esc(m)}">${esc(modelLabel(m))}</button>`).join('')}</div><div class="mail-list">${rows.map(x=>{
+  saveViewPosition();if(!pages.some(p=>p[0]===page))page='models';localStorage.setItem('customer-workspace-page',page);renderNav();$('search-tools').hidden=page!=='search';let html='';if(page==='search')html=customerSearchResults();else if(!loaded&&page==='models')html='<div class="empty">'+loadNote+'</div>';else if(page==='models'){let models=[...new Set(data.map(x=>x.model))];let selected=window.activeModel||models[0];html=`<div class="chips model-switch">${models.map(m=>`<button class="chip ${m===selected?'active':''}" data-model="${esc(m)}">${esc(modelLabel(m))}</button>`).join('')}</div>${table(blockLast(data.filter(x=>x.model===selected&&!x.hasReply)))}`}else{const models=[...new Set(data.map(x=>x.model))];const selected=models.includes(window.activeMailModel)?window.activeMailModel:models[0];const rows=uniqueMailCustomers(insights.filter(x=>x.model===selected));html=`<div class="chips model-switch">${models.map(m=>`<button class="chip ${m===selected?'active':''}" data-mail-model="${esc(m)}">${esc(modelLabel(m))}</button>`).join('')}</div><div class="mail-list">${rows.map(x=>{
       const from = (x.replyFrom || '').trim();
       const replyEmail = from.match(/<([^<>]+)>/)?.[1].trim() || from || x.email;
-      return `<details class="mail-collapse" data-reply-key="${esc(mailCustomerKey(x))}" ${replyCustomerKey(x)?`data-customer-key="${esc(replyCustomerKey(x))}"`: ''}><summary><span><b>${customerNameMarkup(x.customer)}</b><small>${esc(replyEmail)}${replyEmail?` <button type="button" class="copy-email" data-copy-email="${esc(replyEmail)}" title="复制邮箱" aria-label="复制邮箱">⧉</button>`:''}</small></span><span class="meta">${esc(x.date)}</span></summary><div class="mail-body"><b>${x.latestDirection==='outgoing'?'我最后的回复 · 原文':'客户最新回复 · 原文'}</b><div class="meta">${x.latestDirection==='outgoing'?'我已回复，等待客户回复':x.hasProgress?'客户提出业务需求，待我回复':'客户人工回复，待我处理'}</div><div class="meta">${esc(x.subject)}</div><p style="white-space:pre-wrap">${esc(x.latestText||'正文为空或仅含附件，请查看原邮件。')}</p>${x.latestDirection==='outgoing'?`<div class="suggest"><b>此前客户说了什么</b><div class="meta">${esc(x.customerReplyDate||'')}</div><p style="white-space:pre-wrap">${esc(x.customerText||'')}</p></div>`:''}</div></details>`}).join('')||'<div class="empty">该车型暂无未删除的客户回复记录。</div>'}</div>`
-}const viewKey=page==='mail'?'mail|'+(data.some(x=>x.model===window.activeMailModel)?window.activeMailModel:data[0]?.model||''):page+'|'+(window.activeModel||[...new Set(data.map(x=>x.model))][0]||'');const savedScroll=viewScrollPositions.get(viewKey)||{x:0,y:0,tables:[]};const samePage=renderedViewKey&&renderedViewKey.split('|')[0]===page;const windowPosition=samePage?{x:window.scrollX,y:window.scrollY}:savedScroll;
+      const rowKey=replyCustomerKey(x);
+      return `<details class="mail-collapse" data-reply-key="${esc(mailCustomerKey(x))}" ${replyCustomerKey(x)?`data-customer-key="${esc(replyCustomerKey(x))}"`: ''}><summary><span><b>${customerNameMarkup(x.customer)}</b><small>${esc(replyEmail)}${replyEmail?` <button type="button" class="copy-email" data-copy-email="${esc(replyEmail)}" title="复制邮箱" aria-label="复制邮箱">⧉</button>`:''}</small></span><span class="meta">${esc(x.date)}</span></summary><div class="mail-body">${rowKey&&x.customerReplyDate?`<button type="button" class="return-customer" data-return-customer="${esc(rowKey)}" data-reply-date="${esc(x.customerReplyAt||x.customerReplyDate)}">移回客户列表</button><br>`: ''}<b>${x.latestDirection==='outgoing'?'我最后的回复 · 原文':'客户最新回复 · 原文'}</b><div class="meta">${x.latestDirection==='outgoing'?'我已回复，等待客户回复':x.hasProgress?'客户提出业务需求，待我回复':'客户人工回复，待我处理'}</div><div class="meta">${esc(x.subject)}</div><p style="white-space:pre-wrap">${esc(x.latestText||'正文为空或仅含附件，请查看原邮件。')}</p>${x.latestDirection==='outgoing'?`<div class="suggest"><b>此前客户说了什么</b><div class="meta">${esc(x.customerReplyDate||'')}</div><p style="white-space:pre-wrap">${esc(x.customerText||'')}</p></div>`:''}</div></details>`}).join('')||'<div class="empty">该车型暂无未删除的客户回复记录。</div>'}</div>`
+}const viewKey=page==='search'?'search':page==='mail'?'mail|'+(data.some(x=>x.model===window.activeMailModel)?window.activeMailModel:data[0]?.model||''):page+'|'+(window.activeModel||[...new Set(data.map(x=>x.model))][0]||'');const savedScroll=viewScrollPositions.get(viewKey)||{x:0,y:0,tables:[]};const samePage=renderedViewKey&&renderedViewKey.split('|')[0]===page;const windowPosition=samePage?{x:window.scrollX,y:window.scrollY}:savedScroll;
 if(page==='mail'){
   if(renderedViewKey===viewKey&&renderedMailHtml===html)return;
   renderedMailHtml=html;
@@ -42,7 +61,9 @@ if(page==='mail'){
       (tag,key)=>openKeys.has(key)?tag+' open':tag);
   }
 }
-$('content').innerHTML=html;renderedViewKey=data.length?viewKey:null;document.querySelectorAll('.table-wrap').forEach((x,i)=>{const saved=savedScroll.tables[i];if(saved){x.scrollTop=saved.top;x.scrollLeft=saved.left}});window.scrollTo({left:windowPosition.x,top:windowPosition.y,behavior:'instant'});
+$('content').innerHTML=html;
+if(page==='search'&&renderedViewKey!=='search')$('customer-search').focus?.({preventScroll:true});
+renderedViewKey=data.length?viewKey:null;document.querySelectorAll('.table-wrap').forEach((x,i)=>{const saved=savedScroll.tables[i];if(saved){x.scrollTop=saved.top;x.scrollLeft=saved.left}});window.scrollTo({left:windowPosition.x,top:windowPosition.y,behavior:'instant'});
   if(anchor){
     const matchingRow=[...document.querySelectorAll('tbody tr[data-row-key]')].find(row=>row.dataset.rowKey===anchor.dataset.rowKey);
     if(matchingRow)window.scrollTo({left:windowPosition.x,top:window.scrollY+matchingRow.getBoundingClientRect().top-anchorTop,behavior:'instant'});
@@ -62,6 +83,29 @@ $('content').innerHTML=html;renderedViewKey=data.length?viewKey:null;document.qu
     render();
     refreshMail();
   }catch{alert('删除未保存，请重试。');}
+});
+document.addEventListener('click',async e=>{
+  const button=e.target.closest('[data-return-customer]');
+  if(!button||button.disabled)return;
+  const key=button.dataset.returnCustomer;
+  const customer=data.find(row=>customerKey(row)===key);
+  if(!customer)return;
+  button.disabled=true;
+  try{
+    const response=await fetch('/api/return-customer',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({key,customerReplyDate:button.dataset.replyDate})
+    });
+    if(response.status===409){alert('邮件正在同步或回复已更新，请稍后重试。');return;}
+    if(!response.ok)throw Error('Return failed');
+    emailEpoch++;
+    insights=insights.filter(thread=>replyCustomerKey(thread)!==key);
+    const row=data.find(item=>customerKey(item)===key);
+    if(row)row.hasReply=false;
+    render();
+  }catch{alert('移回失败，请稍后重试。');}
+  finally{button.disabled=false;}
 });
 document.addEventListener('click',()=>menu.style.display='none');document.addEventListener('keydown',e=>{if(e.key==='Escape')menu.style.display='none';});window.addEventListener('scroll',()=>menu.style.display='none',true);
 document.addEventListener('input',e=>{const input=e.target.closest('[data-edit-field]');if(!input)return;for(const other of document.querySelectorAll('[data-edit-field]'))if(other!==input&&other.dataset.rowKey===input.dataset.rowKey&&other.dataset.editField===input.dataset.editField)other.value=input.value;});

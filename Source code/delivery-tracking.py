@@ -1,6 +1,12 @@
-import json,re,email.utils,hashlib
+import json,re,email.utils,hashlib,datetime
 from email.parser import BytesParser
 from email import policy
+
+def parsed_date(value):
+ date=email.utils.parsedate_to_datetime(value)
+ if date.tzinfo is None:
+  date=date.replace(tzinfo=datetime.timezone.utc)
+ return date
 
 CANDIDATE=re.compile(r'mailer-daemon|postmaster|mailsupport\.aliyun|undeliver|delivery.{0,25}(fail|status)|failure notice|退信|退回|multipart/report',re.I)
 
@@ -103,19 +109,20 @@ def failed_send(message,recipient,reports,outgoing):
   if mid and mid in report['messageIds']:return True
   # Reports without an original Message-ID may use the server's receipt time.
   if not report['messageIds'] or not mid:
-   if message.get('subject')!=report['subject']:continue
    try:
-    report_date=email.utils.parsedate_to_datetime(report['date'])
-    delta=abs((email.utils.parsedate_to_datetime(message['date'])-report_date).total_seconds())
+    report_date=parsed_date(report['date'])
+    delta=abs((parsed_date(message['date'])-report_date).total_seconds())
    except (ValueError,TypeError,KeyError):continue
    if delta==0:return True
-   if not report['messageIds'] and delta<=30:
+   # Some providers stamp the delivery report a few seconds after the
+   # original message. Match a unique same-subject candidate within two
+   # minutes when the report has no original Message-ID.
+   if not report['messageIds'] and delta<=120:
     candidates=[]
     for candidate in outgoing:
-     if candidate.get('subject')!=report['subject']:continue
      try:
-      candidate_delta=abs((email.utils.parsedate_to_datetime(candidate['date'])-report_date).total_seconds())
+       candidate_delta=abs((parsed_date(candidate['date'])-report_date).total_seconds())
      except (ValueError,TypeError,KeyError):continue
-     if candidate_delta<=30:candidates.append(candidate)
+     if candidate_delta<=120:candidates.append(candidate)
     if len(candidates)==1 and candidates[0]==message:return True
  return False

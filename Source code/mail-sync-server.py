@@ -21,7 +21,7 @@ def is_automatic(body, subject=''):
  text=re.sub(r'^\s*(?:hi|hello|dear)\s+[^,\n]{1,80},\s*','',text,flags=re.I)
  opening=' '.join(text.split())[:650]
  acknowledgement=(
-  r'(?:thank(?:s| you) for (?:contacting|reaching out to) us[!.]?\s+)?'
+  r'(?:thank(?:s| you) for (?:(?:contacting|reaching out to) us|getting in touch)[!.]?\s+)?'
   r'(?:(?:we would like to acknowledge that )?(?:we (?:have )?received|we(?:’|\x27)ve received) your (?:support )?(?:request|enquiry|inquiry|message|email)\b'
   r'|your (?:support )?(?:request|enquiry|inquiry|message|email) (?:has been|was) received\b)'
  )
@@ -32,13 +32,21 @@ def is_automatic(body, subject=''):
  next_response=r'\b(?:our team|an agent|a representative|someone|we)\s+will\s+(?:be reviewing|review|respond|reply|get back|contact)\b'
  if re.match(acknowledgement,opening,re.I) and re.search(ticket_created,opening,re.I):
   return True
+ # A generic acknowledgement needs a response-time or service-hours signal.
+ receipt=re.match(acknowledgement,opening,re.I)
+ if receipt:
+  after_receipt=opening[receipt.end():]
+  follow_up=r'[,!.]?\s*(?:and\s+)?(?:we\s+)?will\s+(?:get back to you|respond|reply)\b'
+  service_hours=r'\b(?:respond|reply) within \d+ (?:working |business )?(?:hours?|days?)\b|\b(?:customer service )?(?:opening|business) hours\b'
+  if re.match(follow_up,after_receipt,re.I) and re.search(service_hours,after_receipt,re.I):
+   return True
  if (re.match(r'(?:a |your )?(?:support )?(?:ticket|case|support request)\b',opening,re.I)
      and re.search(ticket_created,opening,re.I) and re.search(next_response,opening,re.I)):
   return True
  if (re.match(r'(?:您好[，,！!]?\s*)?(?:我们)?(?:已|已经)收到您(?:的|提交的)(?:请求|邮件|咨询|反馈)',opening)
      and re.search(r'(?:已|已经)(?:为您)?(?:创建|建立|生成)工单|工单(?:已|已经)(?:创建|建立|生成)',opening)):
   return True
- explicit=r'out of (?:the )?office|this is an automated|automatically generated|automatic reply|auto.?reply|abwesenheitsnotiz|automatische antwort|自动回复|不在办公室'
+ explicit=r'out of (?:the )?office|this is an automated|automatically generated|automatic reply|auto.?reply|abwesenheitsnotiz|automatische antwort|automatyczna odpowiedź|r[ée]ponse\s+automatique|自动回复|不在办公室'
  return bool(re.match(explicit,opening,re.I)
              or re.match(r'\s*(?:\[\s*)?(?:'+explicit+r')\b',subject,re.I)
              or re.match(r'ihre anfrage ist bei uns eingegangen',opening,re.I))
@@ -110,6 +118,11 @@ def reply_matches(message,addr,sent):
  if addr in addresses(message.get('from','')):return True
  refs=message_ids(message.get('in-reply-to',''))|message_ids(message.get('references',''))
  return bool(refs and any(addr in addresses(out.get('to','')) and refs & message_ids(out.get('message-id','')) for out in sent))
+
+def is_delivery_notice(message):
+ sender=addresses(message.get('from',''))
+ return (any(address.partition('@')[0]=='mailer-daemon' for address in sender)
+         or bool(re.match(r'\s*(?:undeliverable|delivery failed|delivery status notification\b|退信)',message.get('subject',''),re.I)))
 
 def customer_headers(folder,customers,mail,cache_dir):
  cache_path=cache_dir/('mail-cache-'+folder+'.json')
@@ -187,7 +200,7 @@ def sync():
     c.pop(field,None)
    addr=(c.get('procurementEmail') or c.get('companyEmail') or '').strip().lower()
    if '@' not in addr:continue
-   outgoing=[m for m in sent if addr in addresses(m['to']) and timestamp(m)>0 and datetime.datetime.fromtimestamp(timestamp(m),datetime.timezone.utc).year>1970];incoming=[m for m in inbox if reply_matches(m,addr,sent) and not re.match(r'\s*(?:undeliverable|delivery failed|退信)',m['subject'],re.I)]
+   outgoing=[m for m in sent if addr in addresses(m['to']) and timestamp(m)>0 and datetime.datetime.fromtimestamp(timestamp(m),datetime.timezone.utc).year>1970];incoming=[m for m in inbox if not is_delivery_notice(m) and reply_matches(m,addr,sent)]
    outgoing.sort(key=timestamp,reverse=True);incoming.sort(key=timestamp,reverse=True)
    outgoing=list({m.get('message-id') or m['uid']:m for m in reversed(outgoing)}.values());outgoing.sort(key=timestamp,reverse=True)
    failed=[m for m in outgoing if delivery.failed_send(m,addr,failures,outgoing)]
@@ -217,6 +230,7 @@ def sync():
      customer_body=display_body(latest_body('INBOX',incoming[0],mail,cache_dir))
      detail=dict(model=c['model'],customer=c['customer'],email=addr,status=c['status'],hasReply=True,hasProgress=c['hasProgress'],date=datetime.datetime.fromtimestamp(timestamp(latest),datetime.timezone(datetime.timedelta(hours=8))).strftime('%Y-%m-%d %H:%M'),subject=latest['subject'],replyFrom=incoming[0].get('from',''),summary=summary,latestText=display_body(body),customerSummary='',customerText=customer_body,analysisPending=True,customerReplyDate=datetime.datetime.fromtimestamp(timestamp(incoming[0]),datetime.timezone(datetime.timedelta(hours=8))).strftime('%Y-%m-%d %H:%M'),latestDirection='outgoing' if folder=='Sent' else 'incoming',latestUid=latest['uid'],latestFolder=folder)
      c.update({k:detail[k] for k in ('summary','latestText','customerSummary','customerReplyDate','latestDirection','latestUid','latestFolder','customerText','analysisPending')});c['latestDate']=detail['date']
+     detail['customerReplyAt']=datetime.datetime.fromtimestamp(timestamp(incoming[0]),datetime.timezone(datetime.timedelta(hours=8))).isoformat(sep=' ',timespec='seconds')
      threads.append(detail)
   send_policy.apply(customers)
   atomic('model-pages.json',customers);atomic('live-mail.json',dict(customers=customers,threads=threads,matchedInbox=len(inbox),matchedSent=len(sent),syncedAt=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).isoformat(),error=None,mailboxId=cache_dir.name));STATE_CACHE['body']=None
@@ -230,17 +244,79 @@ def sync():
 def loop():
  while True:sync();time.sleep(1800)
 STATE_CACHE={'body':None,'time':0}
+
+def returned_replies():
+ path=STORE/'returned-replies.json'
+ return json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
+
+def reply_thread_key(thread):
+ return json.dumps([thread['model'],thread['customer'],thread['email'].strip().lower()],ensure_ascii=False)
+
+def customer_thread_key(customer):
+ return reply_thread_key({**customer,'email':customer.get('procurementEmail') or customer.get('companyEmail') or ''})
+
+def customer_reply_at(thread):
+ return thread.get('customerReplyAt') or thread.get('customerReplyDate','')
+
+def filter_cached_replies(state):
+ returned=returned_replies().get(state.get('mailboxId',''),{})
+ customers={customer_thread_key(c):c for c in state['customers']}
+ visible=[]
+ for thread in state['threads']:
+  key=reply_thread_key(thread)
+  customer=customers.get(key)
+  cutoff=returned.get(customer_key(customer)) if customer else None
+  incoming_subject=thread.get('subject','') if thread.get('latestDirection')=='incoming' else ''
+  delivery_notice=is_delivery_notice({'from':thread.get('replyFrom',''),'subject':incoming_subject})
+  if delivery_notice or (cutoff and customer_reply_at(thread)<=cutoff):
+   if customer:
+    customer.update(hasReply=False,status='等待客户回复' if customer.get('sentCount') else '尚未发现往来')
+  else:
+   visible.append(thread)
+ state['threads']=visible
+
 class Handler(SimpleHTTPRequestHandler):
  def __init__(self,*args,**kwargs):super().__init__(*args,directory=str(ROOT),**kwargs)
  def do_GET(self):
   if self.path.startswith('/api/state'):
    now=time.time();body=STATE_CACHE['body'] if STATE_CACHE['body'] and now-STATE_CACHE['time']<3 else None
    if body is None:
-    state=json.loads((STORE/'live-mail.json').read_text(encoding='utf-8'));apply_customer_edits(apply_email_edits(state['customers']));keys=deleted();rules=exclusions.load_rules();state['customers']=[c for c in state['customers'] if customer_key(c) not in keys and not exclusions.is_excluded(c,rules)];send_policy.apply(state['customers']);state['modelNames']=json.loads((STORE/'model-names.json').read_text(encoding='utf-8')) if (STORE/'model-names.json').exists() else {};state['deletedKeys']=keys;state['syncStatus']=SYNC_STATUS.copy();settings=mailbox_settings();state['mailConfigured']=bool(settings);state['mailSettings']={k:settings[k] for k in ('host','port','username','sentFolder') if k in settings};state.pop('scope',None);state['syncedAt']=state.get('syncedAt') if settings and state.get('mailboxId')==mail_store(settings).name else None;body=json.dumps(state,ensure_ascii=False).encode();STATE_CACHE.update(body=body,time=now)
+    state=json.loads((STORE/'live-mail.json').read_text(encoding='utf-8'));apply_customer_edits(apply_email_edits(state['customers']));keys=deleted();rules=exclusions.load_rules();state['customers']=[c for c in state['customers'] if customer_key(c) not in keys and not exclusions.is_excluded(c,rules)];filter_cached_replies(state);send_policy.apply(state['customers']);state['modelNames']=json.loads((STORE/'model-names.json').read_text(encoding='utf-8')) if (STORE/'model-names.json').exists() else {};state['deletedKeys']=keys;state['syncStatus']=SYNC_STATUS.copy();settings=mailbox_settings();state['mailConfigured']=bool(settings);state['mailSettings']={k:settings[k] for k in ('host','port','username','sentFolder') if k in settings};state.pop('scope',None);state['syncedAt']=state.get('syncedAt') if settings and state.get('mailboxId')==mail_store(settings).name else None;body=json.dumps(state,ensure_ascii=False).encode();STATE_CACHE.update(body=body,time=now)
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.end_headers();self.wfile.write(body);return
   super().do_GET()
  def do_POST(self):
   STATE_CACHE['body']=None
+  if self.path=='/api/return-customer':
+   if self.headers.get('Origin') not in ('http://127.0.0.1:8766','http://localhost:8766',None) or self.headers.get_content_type()!='application/json':
+    self.send_error(403);return
+   if not LOCK.acquire(False):
+    self.send_error(409,'Mailbox sync in progress');return
+   try:
+    size=int(self.headers.get('Content-Length','0'))
+    if not 0<size<=8192:raise ValueError()
+    request=json.loads(self.rfile.read(size))
+    state=json.loads((STORE/'live-mail.json').read_text(encoding='utf-8'))
+    customers=apply_customer_edits(apply_email_edits(state['customers']))
+    customer=next((c for c in customers if customer_key(c)==request['key']),None)
+    if not customer or request['key'] in deleted() or exclusions.is_excluded(customer):
+     self.send_error(404);return
+    identity=customer_thread_key(customer)
+    thread=next((t for t in state['threads'] if reply_thread_key(t)==identity),None)
+    date=request['customerReplyDate']
+    if not thread or not date or customer_reply_at(thread)!=date:
+     self.send_error(409,'Reply changed');return
+    returned=returned_replies()
+    returned.setdefault(state.get('mailboxId',''),{})[request['key']]=date if len(date)>16 else date+':59+08:00'
+    atomic('returned-replies.json',returned)
+    STATE_CACHE['body']=None
+    self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(b'{"saved":true}')
+   except (ValueError,KeyError,TypeError):
+    self.send_error(400)
+   except OSError:
+    self.send_error(500)
+   finally:
+    LOCK.release()
+   return
   if self.path=='/api/mail-settings':
    if self.headers.get('Origin') not in ('http://127.0.0.1:8766','http://localhost:8766',None) or self.headers.get_content_type()!='application/json':
     self.send_error(403);return
